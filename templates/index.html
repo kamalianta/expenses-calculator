@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حساب دنگ</title>
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="top">
+  <h1>حساب دنگ</h1>
+  <div class="group-row">
+    <select id="groupSel"></select>
+    <button class="ghost" id="addGroup" title="گروه جدید">＋</button>
+    <button class="ghost" id="renGroup" title="تغییر نام">✎</button>
+    <button class="ghost danger" id="delGroup" title="حذف گروه">🗑</button>
+  </div>
+  <nav class="tabs">
+    <button data-tab="people">افراد <span class="badge" id="bPeople"></span></button>
+    <button data-tab="expenses">هزینه‌ها <span class="badge" id="bExp"></span></button>
+    <button data-tab="balances">حساب‌ها</button>
+    <button data-tab="settle">تسویه <span class="badge" id="bTr"></span></button>
+  </nav>
+</header>
+
+<main>
+<section id="tab-people" class="tab">
+  <form id="personForm" class="card row">
+    <input id="personName" placeholder="نام شخص" required>
+    <button>افزودن</button>
+  </form>
+  <ul id="peopleList" class="list"></ul>
+</section>
+
+<section id="tab-expenses" class="tab">
+  <form id="expForm" class="card">
+    <h2 id="expFormTitle">هزینه جدید</h2>
+    <input id="expTitle" placeholder="عنوان (مثلاً شام)" required>
+    <input id="expAmount" inputmode="numeric" placeholder="مبلغ (تومان)" required>
+    <label>پرداخت‌کننده <select id="expPayer"></select></label>
+    <label>تاریخ <input type="date" id="expDate"></label>
+    <div class="label">سهیم‌ها (تقسیم مساوی)</div>
+    <div id="expParts" class="chips"></div>
+    <div id="expPreview" class="muted"></div>
+    <div class="row">
+      <button id="expSave">ثبت هزینه</button>
+      <button type="button" class="ghost" id="expCancel" hidden>انصراف</button>
+    </div>
+  </form>
+  <ul id="expList" class="list"></ul>
+</section>
+
+<section id="tab-balances" class="tab">
+  <div class="stats">
+    <div><b id="sTotal">۰</b><span>جمع هزینه‌ها (تومان)</span></div>
+    <div><b id="sCount">۰</b><span>تعداد هزینه</span></div>
+    <div><b id="sPeople">۰</b><span>نفر</span></div>
+  </div>
+  <div class="card"><table id="balTable">
+    <thead><tr><th>نام</th><th>پرداختی</th><th>سهم</th><th>تسویه</th><th>مانده</th></tr></thead>
+    <tbody></tbody></table></div>
+</section>
+
+<section id="tab-settle" class="tab">
+  <h2>پرداخت‌های پیشنهادی</h2>
+  <ul id="trList" class="list"></ul>
+  <form id="setForm" class="card">
+    <h2>ثبت پرداخت تسویه</h2>
+    <label>از <select id="setFrom"></select></label>
+    <label>به <select id="setTo"></select></label>
+    <input id="setAmount" inputmode="numeric" placeholder="مبلغ (تومان)" required>
+    <button>ثبت پرداخت</button>
+  </form>
+  <h2>پرداخت‌های ثبت‌شده</h2>
+  <ul id="setList" class="list"></ul>
+</section>
+</main>
+<div id="toast"></div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
