@@ -38,18 +38,28 @@ def close_db(_):
     d = g.pop("db", None)
     if d: d.close()
 
-UNIT = int(os.environ.get("ROUND_UNIT", 1000))  # round shares to 1,000 toman
+def pick_unit(amount, n):
+    """Largest rounding unit (1000, 100, 10, 1) that still gives everyone a share."""
+    for u in (1000, 100, 10):
+        if amount >= u * n:
+            return u
+    return 1
 
 def equal_split(amount, ids, payer=None):
-    """Equal shares rounded to UNIT; leftover units go to the first people,
-    and any remainder below UNIT goes to the payer (or the first person)."""
+    """Equal shares rounded to a sensible unit (1,000 toman for normal amounts).
+    Leftover units go to the payer first, then the others; any remainder below
+    the unit also goes to the payer, so nobody gets odd 1-toman shares."""
     n = len(ids)
-    units, sub = divmod(amount, UNIT)
+    unit = pick_unit(amount, n)
+    units, sub = divmod(amount, unit)
     base, rest = divmod(units, n)
-    out = {pid: (base + (1 if i < rest else 0)) * UNIT for i, pid in enumerate(ids)}
+    order = ([payer] if payer in ids else []) + [p for p in ids if p != payer]
+    out = {pid: base * unit for pid in ids}
+    for pid in order[:rest]:
+        out[pid] += unit
     if sub:
-        out[payer if payer in out else ids[0]] += sub
-    return list(out.items())
+        out[order[0]] += sub
+    return [(pid, out[pid]) for pid in ids]
 
 def init_db():
     con = sqlite3.connect(DB_PATH)

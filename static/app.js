@@ -55,6 +55,7 @@ function render() {
     const cls = b.net > 0 ? 'pos' : b.net < 0 ? 'neg' : ''; const lbl = b.net > 0 ? 'بستانکار' : b.net < 0 ? 'بدهکار' : 'تسویه';
     return `<tr><td>${esc(p.name)}</td><td>${fa(b.paid)}</td><td>${fa(b.share)}</td><td>${fa(st)}</td><td class="${cls}">${fa(Math.abs(b.net))}<br><small>${lbl}</small></td></tr>`; }).join('')
     || '<tr><td colspan="5" class="empty">داده‌ای نیست</td></tr>';
+  $('#balTransfers').innerHTML = S.transfers.length ? S.transfers.map(t => `<li>${esc(name(t.from_id))} باید <b>${fa(t.amount)}</b> تومان به ${esc(name(t.to_id))} بدهد</li>`).join('') : '<li class="empty">همه تسویه هستند 🎉</li>';
   // settle
   $('#trList').innerHTML = S.transfers.length ? S.transfers.map(t => `<li><span class="grow">${esc(name(t.from_id))} باید <b>${fa(t.amount)}</b> تومان به ${esc(name(t.to_id))} بدهد</span>
     <button onclick="paySug('${t.from_id}','${t.to_id}',${t.amount})">ثبت پرداخت</button></li>`).join('')
@@ -80,9 +81,11 @@ function parts() { return [...document.querySelectorAll('#expParts input:checked
 function preview() {
   const a = +toEn($('#expAmount').value), ps = parts();
   if (!a || !ps.length) { $('#expPreview').textContent = ''; return; }
-  const U = 1000, units = Math.floor(a / U), sub = a % U, base = Math.floor(units / ps.length), rest = units % ps.length;
-  const payer = $('#expPayer').value, sh = ps.map((p, i) => (base + (i < rest ? 1 : 0)) * U);
-  if (sub) { const k = ps.indexOf(payer); sh[k >= 0 ? k : 0] += sub; }
+  const n = ps.length, U = [1000, 100, 10].find(u => a >= u * n) || 1;
+  const units = Math.floor(a / U), sub = a % U, base = Math.floor(units / n), rest = units % n;
+  const payer = $('#expPayer').value, order = ps.includes(payer) ? [payer, ...ps.filter(p => p !== payer)] : ps;
+  const m = {}; ps.forEach(p => m[p] = base * U); order.slice(0, rest).forEach(p => m[p] += U); if (sub) m[order[0]] += sub;
+  const sh = ps.map(p => m[p]);
   $('#expPreview').textContent = 'سهم هر نفر: ' + ps.map((p, i) => `${name(p)} ${fa(sh[i])}`).join('، ');
 }
 window.editExp = id => { const e = S.expenses.find(x => x.id === id); editId = id; showTab('expenses');
