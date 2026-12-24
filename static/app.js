@@ -31,6 +31,7 @@ function showTab(t) {
   tab = t; sessionStorage.setItem('tab', t);
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + t));
+  if (t === 'report' && window.loadReport) window.loadReport();
 }
 function opts(sel, val) { return S.people.map(p => `<option value="${p.id}" ${p.id === val ? 'selected' : ''}>${esc(p.name)}</option>`).join(''); }
 
@@ -117,4 +118,80 @@ $('#groupSel').onchange = e => { gid = e.target.value; editId = null; refresh();
 $('#addGroup').onclick = async () => { const n = prompt('نام گروه جدید'); if (n) { const g = await api('POST', '/api/groups', {name: n}); gid = g.id; loadGroups(); } };
 $('#renGroup').onclick = async () => { const n = prompt('نام جدید گروه', $('#groupSel').selectedOptions[0].text); if (n) { await api('PUT', `/api/groups/${gid}`, {name: n}); loadGroups(); } };
 $('#delGroup').onclick = async () => { if (confirm('گروه و همه داده‌هایش حذف شود؟')) { await api('DELETE', `/api/groups/${gid}`); gid = null; loadGroups(); } };
+let R = [];
+const rp = key => document.getElementById(`rp-${key}`);
+const rpSort = (a, b) => a.localeCompare(b, "fa");
+const rpNum = n => fa(Math.round(n));
+
+function rpOptions(key, all, pairs) {
+  const el = rp(key), old = el.value;
+  el.replaceChildren(new Option(all, ""), ...pairs.map(([v, t]) => new Option(t, v)));
+  el.value = pairs.some(([v]) => String(v) === old) ? old : "";
+}
+
+async function loadReport() {
+  R = await api("GET", "/api/report");
+  rpOptions("group", "همه گروه‌ها", groups.map(g => [g.id, g.name]));
+  const names = new Set(R.flatMap(e => [e.payer_name, ...e.shares.map(s => s.name)]));
+  rpOptions("person", "همه افراد", [...names].sort(rpSort).map(n => [n, n]));
+  renderReport();
+}
+
+function renderReport() {
+  const [group, from, to, person, role] =
+    ["group", "from", "to", "person", "role"].map(k => rp(k).value);
+  const rows = R.filter(e =>
+    (!group || String(e.group_id) === group) &&
+    (!from || e.date >= from) && (!to || e.date <= to) &&
+    (!person || (role === "payer" ? e.payer_name === person :
+      e.shares.some(s => s.name === person)))
+  );
+  const byGroup = new Map(), byDate = new Map(), byPerson = new Map();
+  function bucket(map, key, label) {
+    if (!map.has(key)) map.set(key, [label, 0, 0]);
+    return map.get(key);
+  }
+
+  let total = 0;
+  const details = rows.map(e => {
+    let own = 0;
+    bucket(byPerson, e.payer_name, e.payer_name)[1] += e.amount;
+    for (const s of e.shares) {
+      bucket(byPerson, s.name, s.name)[2] += s.share;
+      if (s.name === person) own += s.share;
+    }
+    const value = person && role === "share" ? own : e.amount;
+    total += value;
+    for (const b of [bucket(byGroup, e.group_id, e.group_name),
+                     bucket(byDate, e.date, jdate(e.date))]) {
+      b[1]++;
+      b[2] += value;
+    }
+    return `<li><div class="grow"><div class="row" style="justify-content:space-between"><b>${esc(e.title)}</b><span>${rpNum(e.amount)} تومان</span></div>
+      <div class="muted">گروه: ${esc(e.group_name)} · پرداخت‌کننده: ${esc(e.payer_name)} ·
+      ${esc(jdate(e.date))}${person ? ` · سهم فرد: ${rpNum(own)} تومان` : ""}</div></div></li>`;
+  });
+
+  rp("total").textContent = rpNum(total);
+  rp("count").textContent = fa(rows.length);
+  rp("avg").textContent = rpNum(rows.length ? total / rows.length : 0);
+
+  const empty = 'هزینه‌ای یافت نشد';
+  function table(key, entries) {
+    rp(key).innerHTML = entries.map(([label, a, b]) =>
+      `<tr><td>${esc(label)}</td><td>${rpNum(a)}</td><td>${rpNum(b)}</td></tr>`
+    ).join("") || `<tr><td colspan="3" class="empty">${empty}</td></tr>`;
+  }
+  const byLabel = (a, b) => rpSort(a[0], b[0]);
+  table("groups", [...byGroup.values()].sort(byLabel));
+  table("people", [...byPerson.values()].sort(byLabel));
+  table("dates", [...byDate.keys()].sort().reverse().map(d => byDate.get(d)));
+  rp("details").innerHTML = details.join("") || `<li class="empty">${empty}</li>`;
+}
+
+document.addEventListener("change", e => {
+  if (e.target.matches("#tab-report select, #tab-report input")) renderReport();
+});
+window.loadReport = loadReport;
+
 loadGroups();

@@ -20,6 +20,7 @@
     <button data-tab="expenses">هزینه‌ها <span class="badge" id="bExp"></span></button>
     <button data-tab="balances">حساب‌ها</button>
     <button data-tab="settle">تسویه <span class="badge" id="bTr"></span></button>
+    <button data-tab="report">گزارش</button>
   </nav>
 </header>
 
@@ -76,6 +77,46 @@
   </form>
   <h2>پرداخت‌های ثبت‌شده</h2>
   <ul id="setList" class="list"></ul>
+</section>
+<section id="tab-report" class="tab">
+    <div class="card filters">
+    <label class="label">گروه <select id="rp-group"><option value="">همه گروه‌ها</option></select></label>
+    <label class="label">از تاریخ <input id="rp-from" type="date"></label>
+    <label class="label">تا تاریخ <input id="rp-to" type="date"></label>
+    <label class="label">فرد <select id="rp-person"><option value="">همه افراد</option></select></label>
+    <label class="label">نقش
+      <select id="rp-role">
+        <option value="share">سهیم</option>
+        <option value="payer">پرداخت‌کننده</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="stats">
+    <div><b id="rp-total">۰</b><span>جمع (تومان)</span></div>
+    <div><b id="rp-count">۰</b><span>تعداد</span></div>
+    <div><b id="rp-avg">۰</b><span>میانگین (تومان)</span></div>
+  </div>
+
+  <div class="card">
+    <h2>بر اساس گروه</h2>
+    <table class="table"><thead><tr><th>گروه</th><th>تعداد</th><th>جمع</th></tr></thead>
+      <tbody id="rp-groups"></tbody></table>
+  </div>
+  <div class="card">
+    <h2>بر اساس فرد</h2>
+    <table class="table"><thead><tr><th>نام</th><th>پرداختی</th><th>سهم</th></tr></thead>
+      <tbody id="rp-people"></tbody></table>
+  </div>
+  <div class="card">
+    <h2>بر اساس تاریخ</h2>
+    <table class="table"><thead><tr><th>تاریخ</th><th>تعداد</th><th>جمع</th></tr></thead>
+      <tbody id="rp-dates"></tbody></table>
+  </div>
+  <div class="card">
+    <h2>ریز هزینه‌ها</h2>
+    <ul id="rp-details" class="list"></ul>
+  </div>
 </section>
 </main>
 <div id="toast"></div>

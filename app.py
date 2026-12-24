@@ -130,6 +130,32 @@ def compute(gid):
 @app.get("/")
 def index(): return render_template("index.html")
 
+@app.get("/api/report")
+def report():
+    rows = db().execute("""
+        SELECT e.id, e.group_id, g.name AS group_name, e.title, e.amount,
+               e.date, payer.name AS payer_name, member.name AS share_name
+        FROM expenses AS e
+        JOIN groups_ AS g ON g.id = e.group_id
+        JOIN people AS payer ON payer.id = e.payer_id
+        LEFT JOIN shares AS s ON s.expense_id = e.id
+        LEFT JOIN people AS member ON member.id = s.person_id
+        ORDER BY e.date DESC, e.id DESC, member.name, member.id
+    """)
+    expenses = {}
+    for row in rows:
+        eid = row["id"]
+        if eid not in expenses:
+            expenses[eid] = {k: row[k] for k in row.keys() if k != "share_name"}
+            expenses[eid]["shares"] = []
+        if row["share_name"] is not None:
+            expenses[eid]["shares"].append({"name": row["share_name"]})
+
+    for e in expenses.values():
+        for s in e["shares"]:
+            s["share"] = e["amount"] / len(e["shares"])
+    return jsonify(list(expenses.values()))
+
 @app.get("/api/groups")
 def groups(): return jsonify([dict(r) for r in db().execute("SELECT * FROM groups_ ORDER BY rowid")])
 

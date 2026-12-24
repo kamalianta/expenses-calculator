@@ -30,3 +30,5 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:8px 4px;
 .pos{color:var(--green);font-weight:700}.neg{color:var(--red);font-weight:700}
 .empty{color:var(--muted);text-align:center;padding:20px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:8px;display:none}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}.filters label:first-child{grid-column:1/-1}
+.tabs button{font-size:.9rem}
