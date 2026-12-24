@@ -1,7 +1,12 @@
 """حساب دنگ — Shared expenses calculator (Flask + SQLite)."""
 import os, sqlite3, time, uuid
 from fractions import Fraction
-from flask import Flask, g, jsonify, request, render_template
+from flask import Flask, g, jsonify, request, render_template, abort, send_file
+import re
+from io import BytesIO
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE, "data.sqlite3"))
@@ -155,6 +160,103 @@ def report():
         for s in e["shares"]:
             s["share"] = e["amount"] / len(e["shares"])
     return jsonify(list(expenses.values()))
+
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+INVALID_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
+INVALID_XML_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def validate_text(value, max_length=None):
+    if (
+        not isinstance(value, str)
+        or (max_length is not None and len(value) > max_length)
+        or INVALID_XML_CHARS.search(value)
+    ):
+        abort(400, description="Invalid text value.")
+    return value
+
+
+def sheet_name(raw_name, used):
+    base = INVALID_SHEET_CHARS.sub("", validate_text(raw_name)).strip() or "Sheet"
+    name = base[:31]
+    index = 2
+    while name.casefold() in used:
+        suffix = f" ({index})"
+        name = base[: 31 - len(suffix)] + suffix
+        index += 1
+    used.add(name.casefold())
+    return name
+
+
+@app.post("/api/report.xlsx")
+def report_xlsx():
+    data = request.get_json()
+    if not isinstance(data, dict):
+        abort(400, description="Expected a JSON object.")
+    title = validate_text(data.get("title"))
+    sheets = data.get("sheets")
+    if not isinstance(sheets, list) or not sheets:
+        abort(400, description="Expected a nonempty sheets array.")
+
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    workbook.properties.title = title
+    used_names = set()
+    header_font = Font(bold=True)
+    header_fill = PatternFill(fill_type="solid", fgColor="FFD9D9D9")
+
+    for spec in sheets:
+        if not isinstance(spec, dict):
+            abort(400, description="Expected a sheet object.")
+        headers, rows = spec.get("headers"), spec.get("rows")
+        if not isinstance(headers, list) or len(headers) > 16384:
+            abort(400, description="Invalid headers array.")
+        if not isinstance(rows, list) or len(rows) > 1048575:
+            abort(400, description="Invalid rows array.")
+
+        ws = workbook.create_sheet(sheet_name(spec.get("name"), used_names))
+        ws.sheet_view.rightToLeft = True
+        ws.freeze_panes = "A2"
+        widths = {}
+
+        def write_row(row_number, values, is_header=False):
+            if not isinstance(values, list) or len(values) > 16384:
+                abort(400, description="Invalid worksheet row.")
+            for col, value in enumerate(values, 1):
+                cell = ws.cell(row_number, col)
+                if isinstance(value, str):
+                    cell.value = validate_text(value, 32767)
+                    cell.data_type = "s"  # Keep formula-like input as literal text.
+                    width = max(map(len, value.splitlines()), default=0)
+                elif not is_header and type(value) in (int, float):
+                    if not -1.7976931348623157e308 <= value <= 1.7976931348623157e308:
+                        abort(400, description="Number outside the supported range.")
+                    cell.value = value
+                    cell.number_format = "#,##0"
+                    width = len(format(value, ",.0f"))
+                else:
+                    abort(400, description="Invalid worksheet cell value.")
+                if is_header:
+                    cell.font = header_font
+                    cell.fill = header_fill
+                widths[col] = max(widths.get(col, 10), min(50, width + 2))
+
+        write_row(1, headers, is_header=True)
+        for row_number, row in enumerate(rows, 2):
+            write_row(row_number, row)
+        for col, width in widths.items():
+            ws.column_dimensions[get_column_letter(col)].width = width
+
+    output = BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name="report.xlsx",
+        mimetype=XLSX_MIME,
+    )
+
 
 @app.get("/api/groups")
 def groups(): return jsonify([dict(r) for r in db().execute("SELECT * FROM groups_ ORDER BY rowid")])

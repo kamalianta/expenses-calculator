@@ -118,7 +118,7 @@ $('#groupSel').onchange = e => { gid = e.target.value; editId = null; refresh();
 $('#addGroup').onclick = async () => { const n = prompt('نام گروه جدید'); if (n) { const g = await api('POST', '/api/groups', {name: n}); gid = g.id; loadGroups(); } };
 $('#renGroup').onclick = async () => { const n = prompt('نام جدید گروه', $('#groupSel').selectedOptions[0].text); if (n) { await api('PUT', `/api/groups/${gid}`, {name: n}); loadGroups(); } };
 $('#delGroup').onclick = async () => { if (confirm('گروه و همه داده‌هایش حذف شود؟')) { await api('DELETE', `/api/groups/${gid}`); gid = null; loadGroups(); } };
-let R = [];
+let R = [], RPX = null;
 const rp = key => document.getElementById(`rp-${key}`);
 const rpSort = (a, b) => a.localeCompare(b, "fa");
 const rpNum = n => fa(Math.round(n));
@@ -186,6 +186,7 @@ function renderReport() {
   table("groups", [...byGroup.values()].sort(byLabel));
   table("people", [...byPerson.values()].sort(byLabel));
   table("dates", [...byDate.keys()].sort().reverse().map(d => byDate.get(d)));
+  RPX = {rows, person, role, groups: [...byGroup.values()].sort(byLabel), people: [...byPerson.values()].sort(byLabel), dates: [...byDate.keys()].sort().reverse().map(d => byDate.get(d)), total};
   rp("details").innerHTML = details.join("") || `<li class="empty">${empty}</li>`;
 }
 
@@ -193,6 +194,25 @@ document.addEventListener("change", e => {
   if (e.target.matches("#tab-report select, #tab-report input")) renderReport();
 });
 window.loadReport = loadReport;
+async function exportReport() {
+  if (!RPX) return;
+  const r0 = n => Math.round(n);
+  const own = e => r0(e.shares.filter(s => s.name === RPX.person).reduce((a, s) => a + s.share, 0));
+  const dh = ['عنوان', 'مبلغ (تومان)', 'گروه', 'پرداخت‌کننده', 'تاریخ', 'سهیم‌ها'];
+  if (RPX.person) dh.push('سهم ' + RPX.person);
+  const sheets = [
+    {name: 'ریز هزینه‌ها', headers: dh, rows: RPX.rows.map(e => { const r = [e.title, e.amount, e.group_name, e.payer_name, jdate(e.date), e.shares.map(s => s.name).join('، ')]; if (RPX.person) r.push(own(e)); return r; })},
+    {name: 'بر اساس گروه', headers: ['گروه', 'تعداد', 'جمع (تومان)'], rows: RPX.groups.map(([l, a, b]) => [l, a, r0(b)])},
+    {name: 'بر اساس فرد', headers: ['نام', 'پرداختی (تومان)', 'سهم (تومان)'], rows: RPX.people.map(([l, a, b]) => [l, r0(a), r0(b)])},
+    {name: 'بر اساس تاریخ', headers: ['تاریخ', 'تعداد', 'جمع (تومان)'], rows: RPX.dates.map(([l, a, b]) => [l, a, r0(b)])},
+  ];
+  const res = await fetch('/api/report.xlsx', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({title: 'گزارش حساب دنگ', sheets})});
+  if (!res.ok) { toast('خطا در ساخت فایل اکسل'); return; }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a'); a.href = url; a.download = 'گزارش-حساب-دنگ.xlsx'; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000); toast('فایل اکسل ذخیره شد');
+}
+document.getElementById('rp-excel').onclick = exportReport;
 
 { const d = new Date(); $('#expDate').value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 jalaliPicker($('#expDate'));
