@@ -1,5 +1,6 @@
 """حساب دنگ — Shared expenses calculator (Flask + SQLite)."""
 import os, sqlite3, time, uuid
+from fractions import Fraction
 from flask import Flask, g, jsonify, request, render_template
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -40,10 +41,7 @@ def close_db(_):
 
 def pick_unit(amount, n):
     """Largest rounding unit (1000, 100, 10, 1) that still gives everyone a share."""
-    for u in (1000, 100, 10):
-        if amount >= u * n:
-            return u
-    return 1
+    return 1  # no rounding: balances are computed exactly (see compute)
 
 def equal_split(amount, ids, payer=None):
     """Equal shares rounded to a sensible unit (1,000 toman for normal amounts).
@@ -83,29 +81,33 @@ def clean(s): return (s or "").strip()
 def compute(gid):
     d = db()
     people = [dict(r) for r in d.execute("SELECT * FROM people WHERE group_id=? ORDER BY rowid", (gid,))]
-    bal = {p["id"]: {"paid": 0, "share": 0, "sent": 0, "received": 0} for p in people}
+    bal = {p["id"]: {"paid": Fraction(0), "share": Fraction(0), "sent": 0, "received": 0} for p in people}
     expenses = []
     for e in d.execute("SELECT * FROM expenses WHERE group_id=? ORDER BY date DESC, created_at DESC", (gid,)):
         e = dict(e)
         e["shares"] = [dict(s) for s in d.execute("SELECT person_id, amount FROM shares WHERE expense_id=?", (e["id"],))]
         bal[e["payer_id"]]["paid"] += e["amount"]
-        for s in e["shares"]: bal[s["person_id"]]["share"] += s["amount"]
+        # exact equal share (no per-expense rounding, so totals never drift)
+        each = Fraction(e["amount"], len(e["shares"])) if e["shares"] else Fraction(0)
+        for s in e["shares"]:
+            bal[s["person_id"]]["share"] += each
         expenses.append(e)
     settlements = [dict(r) for r in d.execute("SELECT * FROM settlements WHERE group_id=? ORDER BY date DESC, created_at DESC", (gid,))]
     for s in settlements:
         bal[s["from_id"]]["sent"] += s["amount"]; bal[s["to_id"]]["received"] += s["amount"]
-    for pid, b in bal.items():
-        b["net"] = b["paid"] - b["share"] + b["sent"] - b["received"]
-    # greedy minimal transfers
-    debt = sorted([[pid, -b["net"]] for pid, b in bal.items() if b["net"] < 0], key=lambda x: -x[1])
-    cred = sorted([[pid, b["net"]] for pid, b in bal.items() if b["net"] > 0], key=lambda x: -x[1])
+    net = {pid: b["paid"] - b["share"] + b["sent"] - b["received"] for pid, b in bal.items()}
+    # greedy minimal transfers on exact values, rounded only at the end
+    debt = sorted([[pid, -v] for pid, v in net.items() if v < 0], key=lambda x: -x[1])
+    cred = sorted([[pid, v] for pid, v in net.items() if v > 0], key=lambda x: -x[1])
     transfers, i, j = [], 0, 0
     while i < len(debt) and j < len(cred):
         amt = min(debt[i][1], cred[j][1])
-        if amt > 0: transfers.append({"from_id": debt[i][0], "to_id": cred[j][0], "amount": amt})
+        if round(amt) > 0: transfers.append({"from_id": debt[i][0], "to_id": cred[j][0], "amount": round(amt)})
         debt[i][1] -= amt; cred[j][1] -= amt
         if debt[i][1] == 0: i += 1
         if cred[j][1] == 0: j += 1
+    for pid, b in bal.items():
+        b["paid"] = round(b["paid"]); b["share"] = round(b["share"]); b["net"] = round(net[pid])
     total = sum(e["amount"] for e in expenses)
     return {"people": people, "expenses": expenses, "settlements": settlements,
             "balances": bal, "transfers": transfers, "total": total}

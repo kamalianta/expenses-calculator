@@ -81,7 +81,7 @@ function parts() { return [...document.querySelectorAll('#expParts input:checked
 function preview() {
   const a = +toEn($('#expAmount').value), ps = parts();
   if (!a || !ps.length) { $('#expPreview').textContent = ''; return; }
-  const n = ps.length, U = [1000, 100, 10].find(u => a >= u * n) || 1;
+  const n = ps.length, U = 1;
   const units = Math.floor(a / U), sub = a % U, base = Math.floor(units / n), rest = units % n;
   const payer = $('#expPayer').value, order = ps.includes(payer) ? [payer, ...ps.filter(p => p !== payer)] : ps;
   const m = {}; ps.forEach(p => m[p] = base * U); order.slice(0, rest).forEach(p => m[p] += U); if (sub) m[order[0]] += sub;
