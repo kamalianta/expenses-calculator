@@ -78,6 +78,15 @@ def err(msg, code=400): return jsonify({"error": msg}), code
 def body(): return request.get_json(force=True, silent=True) or {}
 def clean(s): return (s or "").strip()
 
+def apportion(values):
+    """Round to whole tomans with largest remainder so the rounded total stays exact."""
+    rounded = {pid: int(v // 1) for pid, v in values.items()}
+    remaining = round(sum(values.values(), Fraction(0))) - sum(rounded.values())
+    ranked = sorted(values, key=lambda pid: values[pid] - rounded[pid], reverse=True)
+    for pid in ranked[:max(remaining, 0)]:
+        rounded[pid] += 1
+    return rounded
+
 def compute(gid):
     d = db()
     people = [dict(r) for r in d.execute("SELECT * FROM people WHERE group_id=? ORDER BY rowid", (gid,))]
@@ -106,8 +115,14 @@ def compute(gid):
         debt[i][1] -= amt; cred[j][1] -= amt
         if debt[i][1] == 0: i += 1
         if cred[j][1] == 0: j += 1
+    # display: whole tomans that add up; net follows the remaining transfers,
+    # so leftover fractions under 1 toman never show as a debt
+    paid = apportion({pid: b["paid"] for pid, b in bal.items()})
+    share = apportion({pid: b["share"] for pid, b in bal.items()})
     for pid, b in bal.items():
-        b["paid"] = round(b["paid"]); b["share"] = round(b["share"]); b["net"] = round(net[pid])
+        b["paid"], b["share"], b["net"] = paid[pid], share[pid], 0
+    for t in transfers:
+        bal[t["to_id"]]["net"] += t["amount"]; bal[t["from_id"]]["net"] -= t["amount"]
     total = sum(e["amount"] for e in expenses)
     return {"people": people, "expenses": expenses, "settlements": settlements,
             "balances": bal, "transfers": transfers, "total": total}
