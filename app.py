@@ -38,21 +38,37 @@ def close_db(_):
     d = g.pop("db", None)
     if d: d.close()
 
+UNIT = int(os.environ.get("ROUND_UNIT", 1000))  # round shares to 1,000 toman
+
+def equal_split(amount, ids, payer=None):
+    """Equal shares rounded to UNIT; leftover units go to the first people,
+    and any remainder below UNIT goes to the payer (or the first person)."""
+    n = len(ids)
+    units, sub = divmod(amount, UNIT)
+    base, rest = divmod(units, n)
+    out = {pid: (base + (1 if i < rest else 0)) * UNIT for i, pid in enumerate(ids)}
+    if sub:
+        out[payer if payer in out else ids[0]] += sub
+    return list(out.items())
+
 def init_db():
     con = sqlite3.connect(DB_PATH)
     con.executescript(SCHEMA)
     if not con.execute("SELECT 1 FROM groups_").fetchone():
         con.execute("INSERT INTO groups_ VALUES ('default', 'گروه من')")
+    # re-split existing expenses with the rounding rule
+    for eid, amount, payer in con.execute("SELECT id, amount, payer_id FROM expenses").fetchall():
+        ids = [r[0] for r in con.execute("SELECT person_id FROM shares WHERE expense_id=? ORDER BY rowid", (eid,))]
+        if not ids: continue
+        new = equal_split(amount, ids, payer)
+        con.execute("DELETE FROM shares WHERE expense_id=?", (eid,))
+        con.executemany("INSERT INTO shares VALUES (?,?,?)", [(eid, p, a) for p, a in new])
     con.commit(); con.close()
 
 def nid(p): return f"{p}-{uuid.uuid4().hex[:12]}"
 def err(msg, code=400): return jsonify({"error": msg}), code
 def body(): return request.get_json(force=True, silent=True) or {}
 def clean(s): return (s or "").strip()
-
-def equal_split(amount, ids):
-    base, rest = divmod(amount, len(ids))
-    return [(pid, base + (1 if i < rest else 0)) for i, pid in enumerate(ids)]
 
 def compute(gid):
     d = db()
@@ -163,7 +179,7 @@ def save_expense(gid, eid=None):
     else:
         eid = nid("e")
         d.execute("INSERT INTO expenses VALUES (?,?,?,?,?,?,?)", (eid, gid, title, amount, payer, date, now))
-    d.executemany("INSERT INTO shares VALUES (?,?,?)", [(eid, p, a) for p, a in equal_split(amount, parts)])
+    d.executemany("INSERT INTO shares VALUES (?,?,?)", [(eid, p, a) for p, a in equal_split(amount, parts, payer)])
     d.commit()
     return jsonify({"id": eid})
 

@@ -80,8 +80,10 @@ function parts() { return [...document.querySelectorAll('#expParts input:checked
 function preview() {
   const a = +toEn($('#expAmount').value), ps = parts();
   if (!a || !ps.length) { $('#expPreview').textContent = ''; return; }
-  const base = Math.floor(a / ps.length), rest = a % ps.length;
-  $('#expPreview').textContent = 'سهم هر نفر: ' + ps.map((p, i) => `${name(p)} ${fa(base + (i < rest ? 1 : 0))}`).join('، ');
+  const U = 1000, units = Math.floor(a / U), sub = a % U, base = Math.floor(units / ps.length), rest = units % ps.length;
+  const payer = $('#expPayer').value, sh = ps.map((p, i) => (base + (i < rest ? 1 : 0)) * U);
+  if (sub) { const k = ps.indexOf(payer); sh[k >= 0 ? k : 0] += sub; }
+  $('#expPreview').textContent = 'سهم هر نفر: ' + ps.map((p, i) => `${name(p)} ${fa(sh[i])}`).join('، ');
 }
 window.editExp = id => { const e = S.expenses.find(x => x.id === id); editId = id; showTab('expenses');
   $('#expTitle').value = e.title; $('#expAmount').value = e.amount; $('#expDate').value = e.date;
@@ -97,6 +99,7 @@ window.delSet = async id => { if (confirm('این پرداخت حذف شود؟')
 $('#expAmount').addEventListener('input', e => { const v = toEn(e.target.value); e.target.value = v ? Number(v).toLocaleString('fa-IR') : ''; preview(); });
 $('#setAmount').addEventListener('input', e => { const v = toEn(e.target.value); e.target.value = v ? Number(v).toLocaleString('fa-IR') : ''; });
 $('#expParts').addEventListener('change', preview);
+$('#expPayer').addEventListener('change', preview);
 $('#expCancel').onclick = () => resetExpForm(true);
 $('#personForm').onsubmit = async e => { e.preventDefault(); await api('POST', `/api/groups/${gid}/people`, {name: $('#personName').value}); $('#personName').value = ''; refresh(); };
 $('#expForm').onsubmit = async e => { e.preventDefault();
