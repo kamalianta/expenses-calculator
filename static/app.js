@@ -74,7 +74,7 @@ function resetExpForm(clear = true) {
   $('#expCancel').hidden = !editId;
   const cur = $('#expPayer').value;
   $('#expPayer').innerHTML = opts(null, cur);
-  if (!$('#expDate').value) $('#expDate').value = new Date().toISOString().slice(0, 10);
+  if (!$('#expDate').value) { $('#expDate').value = new Date().toISOString().slice(0, 10); $('#expDate')._sync && $('#expDate')._sync(); }
   $('#expParts').innerHTML = S.people.map(p => `<label><input type="checkbox" value="${p.id}" checked> ${esc(p.name)}</label>`).join('');
   preview();
 }
@@ -90,7 +90,7 @@ function preview() {
   $('#expPreview').textContent = 'سهم هر نفر: ' + ps.map((p, i) => `${name(p)} ${fa(sh[i])}`).join('، ');
 }
 window.editExp = id => { const e = S.expenses.find(x => x.id === id); editId = id; showTab('expenses');
-  $('#expTitle').value = e.title; $('#expAmount').value = e.amount; $('#expDate').value = e.date;
+  $('#expTitle').value = e.title; $('#expAmount').value = e.amount; $('#expDate').value = e.date; $('#expDate')._sync();
   resetExpForm(false); $('#expPayer').value = e.payer_id;
   const set = new Set(e.shares.map(s => s.person_id));
   document.querySelectorAll('#expParts input').forEach(i => i.checked = set.has(i.value)); preview(); window.scrollTo(0, 0); };
@@ -194,4 +194,8 @@ document.addEventListener("change", e => {
 });
 window.loadReport = loadReport;
 
+{ const d = new Date(); $('#expDate').value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+jalaliPicker($('#expDate'));
+jalaliPicker($('#rp-from'), {allowEmpty: true});
+jalaliPicker($('#rp-to'), {allowEmpty: true});
 loadGroups();
